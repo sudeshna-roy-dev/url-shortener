@@ -1,8 +1,10 @@
 package com.urlshortner.url_shortener.service;
 
 import com.urlshortner.url_shortener.entity.ShortUrl;
+import com.urlshortner.url_shortener.event.ClickEvent;
 import com.urlshortner.url_shortener.exception.ShortUrlInactiveException;
 import com.urlshortner.url_shortener.exception.ShortUrlNotFoundException;
+import com.urlshortner.url_shortener.producer.ClickEventProducer;
 import com.urlshortner.url_shortener.repository.ShortUrlRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -16,14 +18,18 @@ public class ShortUrlService {
     private final ShortUrlRepository repository;
     private final ShortCodeGenerator codeGenerator;
     private final StringRedisTemplate redisTemplate;
+    private final ClickEventProducer clickEventProducer;
 
     public ShortUrlService(
             ShortUrlRepository repository,
-            ShortCodeGenerator codeGenerator, StringRedisTemplate redisTemplate) {
+            ShortCodeGenerator codeGenerator, StringRedisTemplate redisTemplate, ClickEventProducer clickEventProducer) {
         this.repository = repository;
         this.codeGenerator = codeGenerator;
         this.redisTemplate = redisTemplate;
+        this.clickEventProducer = clickEventProducer;
     }
+
+
 
     public ShortUrl createShortUrl(String originalUrl) {
 
@@ -58,6 +64,8 @@ public class ShortUrlService {
         String cachedUrl = redisTemplate.opsForValue().get(shortCode);
         //cache hit
         if (cachedUrl != null) {
+
+            recordClick(shortCode);
             return cachedUrl;
         }
 
@@ -71,6 +79,14 @@ public class ShortUrlService {
         //saving in cache before returning(in case of cache miss)
         redisTemplate.opsForValue().set(shortCode, shortUrl.getOriginalUrl(),
                 Duration.ofMinutes(30));
+
+        recordClick(shortCode);
         return shortUrl.getOriginalUrl();
+    }
+
+    //for analytics
+    private void recordClick(String shortCode) {
+        ClickEvent clickEvent = new ClickEvent(shortCode, null, null);
+        clickEventProducer.publishClickEvent(clickEvent);
     }
 }
