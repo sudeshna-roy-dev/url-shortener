@@ -1,3 +1,4 @@
+
 package com.urlshortner.url_shortener.entity;
 
 import jakarta.persistence.*;
@@ -22,6 +23,16 @@ public class ShortUrl {
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
+
+    // UTM tracking fields
+    @Column(name = "utm_source", length = 255)
+    private String utmSource;
+
+    @Column(name = "utm_medium", length = 255)
+    private String utmMedium;
+
+    @Column(name = "utm_campaign", length = 255)
+    private String utmCampaign;
 
     public ShortUrl() {
     }
@@ -61,5 +72,29 @@ public class ShortUrl {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public String getUtmSource() {
+        return utmSource;
+    }
+
+    public void setUtmSource(String utmSource) {
+        this.utmSource = utmSource;
+    }
+
+    public String getUtmMedium() {
+        return utmMedium;
+    }
+
+    public void setUtmMedium(String utmMedium) {
+        this.utmMedium = utmMedium;
+    }
+
+    public String getUtmCampaign() {
+        return utmCampaign;
+    }
+
+    public void setUtmCampaign(String utmCampaign) {
+        this.utmCampaign = utmCampaign;
     }
 }
