@@ -33,8 +33,7 @@ public class ShortUrlController {
             @Valid @RequestBody CreateUrlRequest request) {
 
         ShortUrl savedUrl = shortUrlService.createShortUrl(
-                request.getOriginalUrl()
-        );
+                request);
 
         String shortUrl =
                 baseUrl + "/" + savedUrl.getShortCode();
