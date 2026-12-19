@@ -21,7 +21,8 @@ public class ClickEvent {
         this.medium = medium;
         this.campaign = campaign;
     }
-
+    public ClickEvent() {
+    }
     public UUID getEventId() {
         return eventId;
     }
