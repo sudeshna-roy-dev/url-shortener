@@ -16,10 +16,14 @@ public class CreateUrlRequest {
     private String originalUrl;
 
     // Optional UTM tracking information
+    @Size(max = 255, message = "UTM source cannot exceed 255 characters")
     private String utmSource;
-    private String utmMedium;
-    private String utmCampaign;
 
+    @Size(max = 255, message = "UTM medium cannot exceed 255 characters")
+    private String utmMedium;
+
+    @Size(max = 255, message = "UTM campaign cannot exceed 255 characters")
+    private String utmCampaign;
     public String getOriginalUrl() {
         return originalUrl;
     }
