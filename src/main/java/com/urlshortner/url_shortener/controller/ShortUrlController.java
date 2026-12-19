@@ -46,4 +46,11 @@ public class ShortUrlController {
         );
     }
 
+    @PatchMapping("/{shortCode}/deactivate")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deactivateShortUrl(@PathVariable String shortCode) {
+        shortUrlService.deactivateShortUrl(shortCode);
+    }
+
+
 }

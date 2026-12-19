@@ -10,6 +10,7 @@ import com.urlshortner.url_shortener.producer.ClickEventProducer;
 import com.urlshortner.url_shortener.repository.ShortUrlRepository;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -70,22 +71,7 @@ public class ShortUrlService {
 
     public String getOriginalUrl(String shortCode) {
 
-        // Check Redis for the original URL.
-        String cachedUrl = redisTemplate.opsForValue().get(shortCode);
-
-        if (cachedUrl != null) {
-
-            // Retrieve UTM metadata from Redis.
-            String source = getCachedUtmValue(shortCode, "source");
-            String medium = getCachedUtmValue(shortCode, "medium");
-            String campaign = getCachedUtmValue(shortCode, "campaign");
-
-            recordClick(shortCode, source, medium, campaign);
-
-            return cachedUrl;
-        }
-
-        // Cache miss: retrieve the complete record from PostgreSQL.
+        // 1. Check PostgreSQL for the URL and its active status.
         ShortUrl shortUrl = repository.findByShortCode(shortCode)
                 .orElseThrow(() ->
                         new ShortUrlNotFoundException("Short URL not found"));
@@ -94,18 +80,42 @@ public class ShortUrlService {
             throw new ShortUrlInactiveException("Short URL is inactive");
         }
 
-        // Cache original URL.
-        redisTemplate.opsForValue().set(
-                shortCode,
-                shortUrl.getOriginalUrl(),
-                CACHE_TTL
-        );
+        // 2. Try Redis cache.
+        try {
+            String cachedUrl = redisTemplate.opsForValue().get(shortCode);
 
-        // Cache UTM metadata.
-        cacheUtmValue(shortCode, "source", shortUrl.getUtmSource());
-        cacheUtmValue(shortCode, "medium", shortUrl.getUtmMedium());
-        cacheUtmValue(shortCode, "campaign", shortUrl.getUtmCampaign());
+            if (cachedUrl != null) {
 
+                String source = getCachedUtmValue(shortCode, "source");
+                String medium = getCachedUtmValue(shortCode, "medium");
+                String campaign = getCachedUtmValue(shortCode, "campaign");
+
+                recordClick(shortCode, source, medium, campaign);
+
+                return cachedUrl;
+            }
+
+        } catch (RedisConnectionFailureException exception) {
+            // Redis unavailable. Continue using PostgreSQL data.
+        }
+
+        // 3. Populate Redis on a best-effort basis.
+        try {
+            redisTemplate.opsForValue().set(
+                    shortCode,
+                    shortUrl.getOriginalUrl(),
+                    CACHE_TTL
+            );
+
+            cacheUtmValue(shortCode, "source", shortUrl.getUtmSource());
+            cacheUtmValue(shortCode, "medium", shortUrl.getUtmMedium());
+            cacheUtmValue(shortCode, "campaign", shortUrl.getUtmCampaign());
+
+        } catch (RedisConnectionFailureException exception) {
+            // Redis failure must not prevent URL redirection.
+        }
+
+        // 4. Record click event.
         recordClick(
                 shortCode,
                 shortUrl.getUtmSource(),
@@ -148,5 +158,26 @@ public class ShortUrlService {
         );
 
         clickEventProducer.publishClickEvent(clickEvent);
+    }
+
+    public void deactivateShortUrl(String shortCode) {
+
+        ShortUrl shortUrl = repository.findByShortCode(shortCode)
+                .orElseThrow(() ->
+                        new ShortUrlNotFoundException("Short URL not found"));
+
+        shortUrl.setActive(false);
+        repository.save(shortUrl);
+
+        try {
+            redisTemplate.delete(shortCode);
+            redisTemplate.delete(shortCode + ":utm:source");
+            redisTemplate.delete(shortCode + ":utm:medium");
+            redisTemplate.delete(shortCode + ":utm:campaign");
+
+        } catch (RedisConnectionFailureException exception) {
+            // Database remains the source of truth.
+            // Redis keys will expire through their configured TTL.
+        }
     }
 }

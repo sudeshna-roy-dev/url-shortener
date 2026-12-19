@@ -10,4 +10,6 @@ public interface ShortUrlRepository extends JpaRepository<ShortUrl, Long> {
     Optional<ShortUrl> findByShortCode(String shortCode);
 
     boolean existsByShortCode(String shortCode);
+
+    boolean existsByShortCodeAndActiveTrue(String shortCode);
 }
